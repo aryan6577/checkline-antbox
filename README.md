@@ -3,7 +3,7 @@
 AntBox Product Intern assignment (scenario, not real AntBox data).
 Persona: **Customer Support Team Lead** handling refunds and escalations.
 
-**Live prototype:** => https://checkline-antbox.vercel.app/
+**Live prototype:** https://checkline-antbox.vercel.app/
 
 ## Files
 - [01 User research](01_user_research.md)
