@@ -1,0 +1,71 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Checkline: refund desk copilot</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f5f6;--card:#fff;--ink:#17232f;--mute:#5b6874;--line:#d5dce1;--go:#17694a;--warn:#8a5a00;--warnbg:#fff3d6;--bad:#a12d2d;--hi:#dcebfa}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 'IBM Plex Sans',system-ui,sans-serif}
+header{display:flex;justify-content:space-between;padding:10px 20px;background:var(--ink);color:#fff}
+main{display:grid;grid-template-columns:240px 1fr 320px;gap:16px;padding:16px}@media(max-width:900px){main{grid-template-columns:1fr}}
+section{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:16px;min-width:0}
+h1{font-size:24px;margin:0 0 8px}h2{font-size:17px;margin:0 0 8px}h3{font-size:14px;margin:16px 0 6px}
+button{font:inherit;padding:7px 13px;border:1px solid var(--line);border-radius:4px;background:#fff;cursor:pointer;color:var(--ink)}
+button.p{background:var(--go);border-color:var(--go);color:#fff}button:disabled{opacity:.45;cursor:default}
+.q{display:block;width:100%;text-align:left;margin-bottom:8px}.q[aria-current=true]{background:var(--hi)}
+textarea,input,select{font:inherit;width:100%;padding:8px;border:1px solid var(--line);border-radius:4px;margin:4px 0 10px}
+.s{border-bottom:2px solid var(--go);cursor:pointer}.s.w{border-color:#d99a00}.s.on,.src.on{background:var(--hi)}
+.src{border-left:3px solid var(--line);padding:6px 10px;margin-bottom:8px}.note{background:var(--warnbg);color:var(--warn);padding:10px;border-radius:4px;margin:10px 0}
+.m{color:var(--mute);font-size:13px}.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}#on{max-width:620px;margin:32px auto}
+</style></head><body>
+<header><b>Checkline</b><span class="m" style="color:#cbd5de">Demo data, mocked AI</span></header><div id="app"></div>
+<script>
+const $=s=>document.querySelector(s),app=$('#app');
+const T=[
+{id:'4821',who:'Meera S.',cat:'Duplicate charge',amt:1499,state:'ok',msg:'I was charged twice for my March plan. Please refund one.',
+s:[['Hi Meera, I can see two payments of ₹1,499 on 3 March.',0],['Our policy refunds duplicate charges in full.',1],['Once approved, a refund of ₹1,499 will reach your account in 5 to 7 working days.',2]],
+src:[['Payment log','03 Mar 10:02 ₹1,499 success. 03 Mar 10:03 ₹1,499 success.'],['Refund policy v3, §2.1','Duplicate charges are refunded in full.'],['Refund policy v3, §5','Refunds reach the original method in 5–7 working days.']]},
+{id:'4822',who:'Arjun P.',cat:'Annual plan cancel',amt:11988,state:'conflict',msg:'I bought the annual plan 21 days ago and want my money back.',
+s:[['Hi Arjun, you bought the annual plan 21 days ago.',0],['You are within the refund window, so you are eligible for a ₹11,988 refund once approved.',1]],
+src:[['Order record','Annual plan, ₹11,988, paid 21 days ago.'],['Refund policy v3 (Jan 2026)','Annual plans can be refunded within 30 days.'],['Help centre article (Aug 2025)','Refunds are available within 14 days of purchase.']]},
+{id:'4823',who:'Unknown sender',cat:'Unclear request',amt:0,state:'low',msg:'money cut again?? fix it',
+s:[['Hi, sorry for the trouble. Could you share the registered email and the date and amount of the charge?',0]],
+src:[['Ticket','No order ID, amount or date. Sender matches no account.']]}];
+let cur=0,limit=5000,log=[],done={},t0=Date.now(),pick=null,first=null;
+function onboard(){app.innerHTML=`<section id="on"><h1>Check your first refund draft</h1><p>Two settings, then a real-looking ticket. No integrations needed today.</p>
+<label>Sample policy used in this demo<textarea rows="4" readonly>Duplicate charges: refunded in full. Annual plans: refundable within 30 days. Refunds take 5–7 working days.</textarea></label>
+<label>Ask a lead to confirm refunds above (₹)<input id="lim" type="number" min="0" value="5000"></label>
+<button class="p" id="go">Draft my first reply</button><p id="oe" class="m" role="alert" style="color:var(--bad)"></p></section>`;
+$('#go').onclick=()=>{const n=$('#lim').value;if(n===''||+n<0)return $('#oe').textContent='Enter a limit of 0 or more.';limit=+n;first=Math.round((Date.now()-t0)/1000);draw()}}
+const esc=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const alt='Hi Arjun, you bought the annual plan 21 days ago. Our refund window is 14 days, so I cannot refund this automatically. I am asking my lead to review it.';
+function badAmount(v,amt){if(/\d\s*(k|lakh|thousand)\b/i.test(v))return true;
+return [...v.matchAll(/(₹|rs\.?\s*|inr\s*)?\s*(\d[\d,]*(?:\.\d+)?)(\s*(?:rupees|\/-))?/gi)].some(m=>{const n=+m[2].replace(/,/g,'');return (m[1]||m[3]||n>=100)&&n!==amt})}
+function trust(c){const l=log.filter(x=>x.cat==c),n=k=>l.filter(x=>x.kind==k).length;return `Approved unchanged: ${n('same')}. Corrected: ${n('edit')}. Escalated: ${n('esc')}.<br><span class="m">Approval is not proof of accuracy. No decision here has been independently checked.</span>`}
+function entry(x){return `<details class="m"><summary><b>${x.time} #${x.id}</b> ${esc(x.act)}</summary>${x.original?`<p>AI draft: ${esc(x.original)}</p><p>Final reply: ${esc(x.final)}</p><p>Refund: ₹${x.amt}</p>`:''}${x.source?`<p>Source: ${esc(x.source)}</p>`:''}${x.why?`<p>Reason: ${esc(x.why)}</p>`:''}</details>`}
+function draw(){const t=T[cur],d=done[t.id],text=t.s.map(x=>x[0]).join(' ');pick=d?d.pick:null;const base=()=>pick=='14'?alt:text;
+app.innerHTML=`<main><section><h2>Queue</h2>${T.map((x,i)=>`<button class="q" data-i="${i}" aria-current="${i==cur}">#${x.id} ${x.cat}<br><span class="m">${done[x.id]?done[x.id].act:({ok:'Sources agree',conflict:'Sources disagree',low:'Not enough information'})[x.state]}</span></button>`).join('')}<p class="m">First draft shown in ${first}s</p><button id="reset">Restart demo</button></section>
+<section><h2>${t.who}, ticket #${t.id}</h2><p>“${t.msg}”</p>
+${d?`<div class="note"><b>Closed:</b> ${esc(d.act)}. This ticket can no longer be changed.</div>`:''}
+${t.state=='conflict'&&!d?`<div class="note"><b>Two sources give different refund windows.</b> Policy says 30 days, help centre says 14. Choose which applies and say why.<div class="row"><button data-p="30">Use policy v3 (30 days)</button><button data-p="14">Use help centre (14 days)</button></div><label>Why is this source the right one?<input id="src"></label></div>`:''}
+${t.state=='low'&&!d?`<div class="note"><b>I can't tell what was charged.</b> I have drafted a question, not a refund.</div>`:''}
+${t.state=='low'&&!d&&!log.some(x=>x.kind=='rej')?`<div class="note"><b>Suggested: escalate to a senior agent</b>, because the customer says money was cut again.<div class="row"><button id="yes">Accept and escalate</button><button id="no">Reject suggestion</button></div><span class="m">To reject, first choose a reason below.</span></div>`:''}
+<h3>AI draft, not sent</h3><p>${t.s.map(x=>`<span class="s ${t.state=='ok'?'':'w'}" tabindex="0" data-s="${x[1]}">${x[0]} <sup>[${x[1]+1}]</sup></span>`).join(' ')}</p><p class="m">Select a sentence to see where it came from.</p>
+<label>${d?'Final reply':'Edit the reply'}<textarea id="ed" rows="5" ${d?'readonly':''}>${esc(d?d.final:text)}</textarea></label>
+${d?'':`<label>If you changed it, why?<select id="why"><option value="">Choose a reason</option><option>Wrong fact or amount</option><option>Wrong policy</option><option>Tone</option><option>Exception approved</option><option>Escalation not needed</option></select></label><div id="conf"></div><div class="row"><button class="p" id="ap">${t.state=='low'?'Send question':'Approve reply and refund'}</button><button id="es">Escalate to a person</button></div>`}<p id="err" role="alert" class="m" style="color:var(--bad)"></p></section>
+<section><h2>Evidence</h2>${t.src.map((x,i)=>`<div class="src" id="c${i}"><b>[${i+1}] ${x[0]}</b><br>${x[1]}</div>`).join('')}
+<h3>Reviews for “${t.cat}”</h3><p>${trust(t.cat)}</p><h3>Audit log</h3>${log.length?log.map(entry).join(''):'<p class="m">Nothing yet. Every approval, edit and escalation appears here.</p>'}</section></main>`;
+app.querySelectorAll('.q').forEach(b=>b.onclick=()=>{cur=+b.dataset.i;draw()});
+app.querySelectorAll('.s').forEach(s=>s.onclick=s.onfocus=()=>{app.querySelectorAll('.on').forEach(e=>e.classList.remove('on'));s.classList.add('on');$('#c'+s.dataset.s).classList.add('on')});
+$('#reset').onclick=()=>{log=[];done={};cur=0;t0=Date.now();onboard()};
+if(d)return;
+app.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{pick=b.dataset.p;app.querySelectorAll('[data-p]').forEach(e=>e.className=e==b?'p':'');$('#ed').value=base();$('#src').value='';$('#ap').textContent=pick=='14'?'Send reply, no refund':'Approve reply and refund';$('#conf').innerHTML='';$('#err').textContent=''});
+const err=m=>$('#err').textContent=m,add=o=>log.unshift({id:t.id,cat:t.cat,time:new Date().toLocaleTimeString(),...o}),close=o=>{add(o);done[t.id]={act:o.act,final:o.final||'No reply sent.',pick};draw()};
+if($('#yes')){$('#yes').onclick=()=>close({kind:'esc',act:'Accepted suggested escalation'});$('#no').onclick=()=>{const w=$('#why').value;if(!w)return err('Choose a reason for rejecting.');add({kind:'rej',act:'Rejected suggested escalation',why:w});draw()}}
+$('#es').onclick=()=>close({kind:'esc',act:'Escalated to a person'});
+$('#ap').onclick=()=>{const v=$('#ed').value.trim(),edit=v!=base(),why=$('#why').value,sw=t.state=='conflict'?$('#src').value.trim():'',amt=t.state=='low'||pick=='14'?0:t.amt;
+if(!v)return err('The reply is empty.');if(t.state=='conflict'&&!pick)return err('Choose which source applies first.');if(t.state=='conflict'&&sw.length<10)return err('Say why this source is the right one (a few words).');
+if(badAmount(v,amt))return err(amt?`Blocked: the reply has an amount that does not match the ₹${amt} refund.`:'Blocked: the reply mentions an amount, but no refund is being approved.');
+if(edit&&!why)return err('Choose a reason for your change.');
+if(amt>limit&&!$('#amt')){$('#conf').innerHTML=`<div class="note"><b>This refund cannot be reversed once sent.</b> ₹${amt} is above your ₹${limit} limit. Type ${amt} to confirm, then approve again.<input id="amt" inputmode="numeric" aria-label="Refund amount"></div>`;return}
+if($('#amt')&&$('#amt').value.trim()!=String(amt))return err('The typed amount does not match.');
+close({kind:edit||pick=='14'?'edit':'same',act:(amt?`Approved ₹${amt} refund`:'Sent reply, no refund')+(pick=='14'?', overrode AI draft':edit?', edited':', unchanged'),original:text,final:v,amt,source:pick?`${pick}-day rule. ${sw}`:'',why:edit?why:''})}}
+onboard();
+</script></body></html>
